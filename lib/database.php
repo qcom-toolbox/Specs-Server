@@ -46,6 +46,12 @@ function query(string $sql, array $values = [])
     return $statement->get_result();
 }
 
+/** Whether a query failed because a legacy table does not know the characters in it. MySQL and MariaDB differ in how they say so. */
+function is_foreign_alphabet(mysqli_sql_exception $problem): bool
+{
+    return in_array($problem->getCode(), [1366, 3988, 1267], true);
+}
+
 /** One table row with the same keys whatever the version of the database. */
 function normal_row(array $row): array
 {

@@ -41,7 +41,16 @@ if ($kind !== '') {
     $where[] = $kind === 'legacy' ? "format = 'legacy'" : "format <> 'legacy'";
 }
 $filter = $where ? ' WHERE ' . implode(' AND ', $where) : '';
-$total = (int) query("SELECT COUNT(*) FROM system_specs$filter", $values)->fetch_row()[0];
+try {
+    $total = (int) query("SELECT COUNT(*) FROM system_specs$filter", $values)->fetch_row()[0];
+} catch (mysqli_sql_exception $problem) {
+    if (!is_foreign_alphabet($problem)) {
+        throw $problem;
+    }
+    $filter = ' WHERE 1 = 0'; // a table that cannot hold the word cannot have it either
+    $values = [];
+    $total = 0;
+}
 $pages = max(1, (int) ceil($total / PER_PAGE));
 $page = min($page, $pages);
 $rows = query("SELECT * FROM system_specs$filter ORDER BY {$orders[$order][1]} LIMIT " . PER_PAGE . ' OFFSET ' . ($page - 1) * PER_PAGE, $values);

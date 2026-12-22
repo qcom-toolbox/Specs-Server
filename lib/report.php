@@ -53,7 +53,7 @@ function save_report(array $report): int
     try {
         query($sql, array_values($report));
     } catch (mysqli_sql_exception $problem) {
-        if ($problem->getCode() !== 1366) {
+        if (!is_foreign_alphabet($problem)) {
             throw $problem;
         }
         // A legacy table may not know every alphabet. A name with question marks is better than no report.

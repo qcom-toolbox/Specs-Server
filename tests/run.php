@@ -120,7 +120,7 @@ check('a wrong file goes back to the form', $code === 303 && strpos($to, 'upload
 check('with the reason', strpos(page($to), 'Invalid JSON data') !== false);
 
 foreach (['', 'index.php', 'stats.php', 'upload.php', 'index.php?q=%25', "index.php?q='%22%3Cscript%3E", 'index.php?q[]=1&in[]=2&sort[]=3&format[]=4&page[]=5', 'index.php?page=999&sort=ram',
-    'index.php?in=owner&q=old', 'index.php?q=%FF', 'index.php?page=-5', 'upload.php?error[]=x'] as $path) {
+    'index.php?in=owner&q=old', 'index.php?q=%FF', 'index.php?q=%E4%BD%A0%E5%A5%BD', 'index.php?in=owner&q=%F0%9F%98%80', 'index.php?page=-5', 'upload.php?error[]=x'] as $path) {
     check("$path shows no script", strpos(page($path), '<script>') === false);
 }
 check('an unknown computer is a 404', request("$server/view.php?id=99999999")[0] === 404 && request("$server/view.php?id[]=1")[0] === 404);
