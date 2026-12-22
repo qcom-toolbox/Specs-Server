@@ -12,47 +12,88 @@
 ---
 
 # Specs Server
-- Specs Server allows you to make a web server that allows you to use the validation function of the [Specs](https://github.com/enzo-quirici/Specs/
-  ) application.  
-  ![img.png](img.png)
-## How to install it :
-- Go to you server folder and Clone the repository
-```Bash
-git clone https://github.com/enzo-quirici/Specs/tree/master  
-```
-- Set up a MYSQL server and add this
-```MYSQL
-CREATE TABLE system_specs (
-    id           INT AUTO_INCREMENT PRIMARY KEY,
-    os           VARCHAR(100),
-    version      VARCHAR(50),
-    cpu          VARCHAR(100),
-    cores        INT,
-    threads      INT,
-    gpu          VARCHAR(100),
-    vram         INT,
-    ram          INT,
-    owner        VARCHAR(100),
-    denomination VARCHAR(100),
-    device       VARCHAR(50),
-    timestamp    DATETIME DEFAULT CURRENT_TIMESTAMP
-);
-```
-open the file "database.php" and change the information needed for the database.
 
-### E.G :
-```Bash
-// Database parameters
-$host = 'localhost';     // Database host
-$db = 'specs';           // Database name
-$user = 'root';          // Database user
-$pass = '';              // Password
-$port = 3306;            // Custom MySQL port
+A website for the computers people send from [Specs](https://github.com/qcom-toolbox/Specs). Anyone can add theirs, without an account.
+
+![The list of computers](img.png)
+
+Every computer has its own page, and there are statistics for all of them.
+
+![One computer](img_2.png)
+
+## Install
+
+You need PHP 7.4 or later with `mysqli`, and MySQL 5.7 or later or MariaDB.
+
+1. Put the files in your web server's folder:
+
+   ```bash
+   git clone https://github.com/qcom-toolbox/Specs-Server.git specs
+   ```
+
+2. Create the database and its table:
+
+   ```bash
+   mysql -u root -p -e "CREATE DATABASE specs"
+   mysql -u root -p specs < specs/sql/install.sql
+   ```
+
+3. Fill in `database.php`. For another port than 3306, give it as the fifth value of `new mysqli(...)`.
+
+## Upgrade from the legacy version
+
+1. Back up the database: `mysqldump -u root -p specs > specs_backup.sql`
+2. Update the files. Keep your own `database.php`.
+3. Run the upgrade:
+
+   ```bash
+   mysql -u root -p specs < sql/upgrade_legacy_to_v0.sql
+   ```
+
+Your computers stay, marked **Legacy**. Running it twice does no harm. Without step 3 the site still works, but it keeps only the basic fields of new reports.
+
+## Send a computer
+
+- **From the app:** open **File → Validate**, choose **Send to a URL** and enter the address of `receiver.php`, for example `http://127.0.0.1/specs/receiver.php`. **Add yours** on the website shows the exact address.
+- **From a file:** choose **Save to a JSON file** in the app, then use the form on **Add yours**.
+
+## Report formats
+
+A report is JSON, sent with POST to `receiver.php`. Any client works with any server:
+
+| | Legacy server | This server |
+|---|---|---|
+| **Legacy client** (before Specs 3.0.0) | As before | Accepted, marked Legacy |
+| **v0 client** | Accepted, the basics are kept | Everything is kept |
+| **Newer client** | Accepted, the basics are kept | Everything is kept, and fields it does not know are shown too |
+
+The basic fields are the same in every format. Numbers may be sent as text. A report needs at least `os`, `cpu` or `gpu`.
+
+```json
+{
+  "os": "Windows 11", "version": "10.0",
+  "cpu": "AMD Ryzen 9 5950X", "cores": "16", "threads": "32",
+  "gpu": "NVIDIA GeForce RTX 5070 Ti", "vram": "16303", "ram": "32665",
+  "owner": "Alex", "denomination": "Gaming PC", "device": "desktop",
+
+  "format": "v0",
+  "details": {
+    "client": { "name": "Specs", "version": "3.0.0" },
+    "memory": { "slots": 4, "modules": [ { "bytes": 8589934592, "type": "DDR4", "manufacturer": "Corsair", "configuredMts": 3200 } ] }
+  }
+}
 ```
-## Utilisation :
-- Open the Specs app and go to file --> Validate
-- Enter the server address (E.G : http://127.0.0.1/specs/receiver.php)  
-![img_1.png](img_1.png)
-- Click on OK
-- Check if it works at the address of the website (E.G : http://127.0.0.1/specs/display_data.php)  
-![img_2.png](img_2.png)
+
+- `vram` and `ram` are in MB.
+- `format` is what makes a report v0. Without it, `details` is ignored and the report counts as legacy.
+- `details` can have `client`, `os`, `cpu`, `gpus`, `memory`, `board`, `drives`, `displays`, `networks`, `battery` and `devices`. All are optional. The names are those of [Specs-API](https://github.com/qcom-toolbox/Specs-API/blob/main/src/main/java/com/qcomtoolbox/specsapi/Hardware.java); sizes are bytes and clocks are hertz.
+- Serial numbers, network addresses and host names are removed, even if a client sends them, because the pages are public.
+- The answer is JSON: `{"status": "ok", "format": "v0", "newestFormat": "v0", "saved": "full", "id": 12, "url": "view.php?id=12"}`, or `{"status": "error", "message": "..."}` with code 400 or 500. `saved` is `basic` when the database has not been upgraded.
+
+## Tests
+
+`php tests/run.php http://127.0.0.1:8080 upgraded` tests a running server. It adds reports, so use a test database.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE), and [THIRD-PARTY-LICENSES](THIRD-PARTY-LICENSES) for the logos.

@@ -1,45 +1,27 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Upload JSON</title>
-    <link rel="stylesheet" href="style.css">
-</head>
-<body>
-    <div class="container">
-
-        <div class="image-container">
-        <img src="icon/Icon 128x128.png" alt="Icon">
-        </div>
-            <h1>Upload JSON File</h1>
-
-            <div class="switch-container">
-                <label class="switch">
-                <input type="checkbox" id="darkModeToggle">
-                <span class="slider"></span>
-                </label>
-                </div>
-
-                <a><b>Toggle Dark Mode</b></a>
-            
-            <div class="button-container">
-                <a href="index.php" class="button-link">
-                    <button class="button">Specs</button>
-                    </a>
-                </div>
-            <div class="container">
-                <form action="receiver.php" method="POST" enctype="multipart/form-data">
-                    <div class="file-upload-container">
-                        <label for="jsonFile" class="file-label">Choose a JSON file:</label>
-                        <input type="file" name="jsonFile" id="jsonFile" accept="application/json" class="file-input" required>
-                    </div>                
-                    <div class="button-container">
-                        <button class="button" type="submit">Upload</button>
-                        <button class="button" type="reset">Reset</button>
-                    </div>
-                </form>
-            </div>
-        </body>
-        <script src="script.js"></script>
-</html>
+<?php
+require __DIR__ . '/lib/page.php';
+page_start('Add your computer - Specs', 'upload.php');
+?>
+<h1>Add your computer</h1>
+<?php if (isset($_GET['error']) && is_string($_GET['error'])): ?>
+    <p class="notice problem" role="alert">That file was not added. <?= h(substr($_GET['error'], 0, 200)) ?>.</p>
+<?php endif; ?>
+<div class="columns">
+    <section class="panel">
+        <h2>From the app</h2>
+        <p>In Specs, open <b>File → Validate</b>, choose <b>Send to a URL</b> and paste this address:</p>
+        <p class="copy"><code id="receiver">receiver.php</code> <button type="button" id="copy">Copy</button></p>
+        <p class="quiet">No account needed. Any version of Specs works; newer ones send more details.</p>
+    </section>
+    <section class="panel">
+        <h2>From a file</h2>
+        <p>Choose <b>Save to a JSON file</b> in Specs, then send the file here.</p>
+        <form action="receiver.php" method="post" enctype="multipart/form-data">
+            <label for="jsonFile">JSON file</label>
+            <input type="file" name="jsonFile" id="jsonFile" accept=".json,application/json" required>
+            <button type="submit">Add</button>
+        </form>
+    </section>
+</div>
+<p class="quiet">Everything you add is public. Serial numbers, network addresses and the computer's network name are never kept.</p>
+<?php page_end();

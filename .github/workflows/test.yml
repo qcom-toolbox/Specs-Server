@@ -1,0 +1,60 @@
+name: Test
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { php: '7.4', database: 'mysql:5.7' }
+          - { php: '8.1', database: 'mariadb:10.6' }
+          - { php: '8.3', database: 'mysql:8.4' }
+          - { php: '8.4', database: 'mariadb:11.4' }
+    name: PHP ${{ matrix.php }}, ${{ matrix.database }}
+    runs-on: ubuntu-latest
+    services:
+      database:
+        image: ${{ matrix.database }}
+        env:
+          MYSQL_ROOT_PASSWORD: test
+        ports: ['3306:3306']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: mysqli
+          ini-values: display_errors=1, error_reporting=-1
+      - name: Test new, upgraded and legacy databases
+        env:
+          MYSQL_PWD: test
+        run: |
+          SQL="mysql -h127.0.0.1 -uroot --default-character-set=utf8mb4"
+          for i in $(seq 60); do $SQL -e 'SELECT 1' >/dev/null 2>&1 && break; sleep 1; done
+          PORT=8080
+          for KIND in fresh upgraded legacy; do
+            $SQL -e "CREATE DATABASE $KIND CHARACTER SET latin1"
+            if [ $KIND = fresh ]; then
+              $SQL $KIND < sql/install.sql
+            else
+              $SQL $KIND < tests/legacy.sql
+            fi
+            if [ $KIND = upgraded ]; then
+              $SQL $KIND < sql/upgrade_legacy_to_v0.sql
+              $SQL $KIND < sql/upgrade_legacy_to_v0.sql
+            fi
+            mkdir /tmp/$KIND; cp -r *.php *.js *.css lib icon /tmp/$KIND/
+            sed -i "s/'localhost'/'127.0.0.1'/; s/'specs'/'$KIND'/; s/pass = ''/pass = 'test'/" /tmp/$KIND/database.php
+            php -S 127.0.0.1:$PORT -t /tmp/$KIND 2> /tmp/$KIND.log &
+            sleep 1
+            php tests/run.php http://127.0.0.1:$PORT $([ $KIND = legacy ] && echo legacy || echo upgraded)
+            PORT=$((PORT + 1))
+          done

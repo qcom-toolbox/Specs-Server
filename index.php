@@ -1,315 +1,112 @@
 <?php
+require __DIR__ . '/lib/page.php';
 
-include 'database.php';
+const PER_PAGE = 50;
+$fields = ['all' => 'Everything', 'os' => 'System', 'version' => 'Version', 'cpu' => 'Processor', 'cores' => 'Cores', 'threads' => 'Threads',
+    'gpu' => 'Graphics', 'vram' => 'Graphics memory (MB)', 'ram' => 'Memory (MB)', 'owner' => 'Owner', 'denomination' => 'Name', 'device' => 'Type'];
+$orders = ['new' => ['Newest first', 'id DESC'], 'old' => ['Oldest first', 'id'], 'ram' => ['Most memory', 'ram DESC, id DESC'],
+    'cores' => ['Most cores', 'cores DESC, threads DESC, id DESC'], 'vram' => ['Most graphics memory', 'vram DESC, id DESC'],
+    'cpu' => ['Processor, A to Z', 'cpu, id DESC'], 'gpu' => ['Graphics, A to Z', 'gpu, id DESC'],
+    'os' => ['System, A to Z', 'os, version, id DESC'], 'owner' => ['Owner, A to Z', 'owner, id DESC']];
 
-if ($conn->connect_error) {
-
-    die("Connection failed: " . $conn->connect_error);
-
+/** A setting from the address, or '' when it is missing or not text. */
+function setting(string $name): string
+{
+    return isset($_GET[$name]) && is_string($_GET[$name]) && preg_match('//u', $_GET[$name]) ? trim($_GET[$name]) : '';
 }
 
+$text = preg_match('/^.{0,100}/us', setting('q'), $m) ? $m[0] : '';
+$field = isset($fields[setting('in')]) ? setting('in') : 'all';
+$order = isset($orders[setting('sort')]) ? setting('sort') : 'new';
+$kind = in_array(setting('format'), ['legacy', 'full'], true) && is_upgraded() ? setting('format') : '';
+$page = max(1, (int) setting('page'));
 
-
-$sql = "SELECT os, Version, cpu, Cores, Threads, gpu, Vram, ram, owner, denomination, device 
-        FROM system_specs 
-        ORDER BY ID";
-
-$result = $conn->query($sql);
-
-function getOsIconPath($osName, $osVersion) {
-
-    if (strpos(strtolower($osName), 'win') !== false) {
-
-        if (strpos($osName, '7') !== false) return "icon/Windows 7 128x128.png";
-
-        if (strpos($osName, '8') !== false) return "icon/Windows 8 128x128.png";
-
-        if (strpos($osName, '8.1') !== false) return "icon/Windows 8.1 128x128.png";
-
-        if (strpos($osName, '10') !== false) return "icon/Windows 10 128x128.png";
-
-        if (strpos($osName, '11') !== false) return "icon/Windows 11 128x128.png";
-
-        return "icon/Microsoft Windows 128x128.png";
-
-    } elseif (strpos(strtolower($osName), 'mac') !== false) {
-
-        return getMacOsIconPath($osVersion);
-
-    } elseif (strpos(strtolower($osName), 'nux') !== false) {
-
-        return getLinuxOsIconPath($osVersion);
-
-    } else {
-
-        return "icon/Unknown 128x128.png";
-    }
+$where = [];
+$values = [];
+$columns = array_diff(array_keys($fields), ['all']);
+if (is_upgraded()) {
+    $columns[] = 'details'; // so that "Corsair" or "DDR5" finds something
 }
-
-function getMacOsIconPath($osVersion) {
-    $icons = [
-        "10.9" => "icon/Mac OS 10.9 128x128.png",
-        "10.10" => "icon/Mac OS 10.10 128x128.png",
-        "10.11" => "icon/Mac OS 10.11 128x128.png",
-        "10.12" => "icon/Mac OS 10.12 128x128.png",
-        "10.13" => "icon/Mac OS 10.13 128x128.png",
-        "10.14" => "icon/Mac OS 10.14 128x128.png",
-        "10.15" => "icon/Mac OS 10.15 128x128.png",
-        "11" => "icon/Mac OS 11 128x128.png",
-        "12" => "icon/Mac OS 12 128x128.png",
-        "13" => "icon/Mac OS 13 128x128.png",
-        "14" => "icon/Mac OS 14 128x128.png",
-        "15" => "icon/Mac OS 15 128x128.png"
-    ];
-
-    foreach ($icons as $key => $iconPath) {
-        if (strpos($osVersion, $key) !== false) {
-            return $iconPath;
+$columns = array_intersect($field === 'all' ? $columns : [$field], columns());
+if ($text !== '' && $columns) {
+    // Each word has to be somewhere, so "ryzen nvidia" works.
+    foreach (preg_split('/\s+/', $text) as $word) {
+        $where[] = '(' . implode(' LIKE ? OR ', $columns) . ' LIKE ?)';
+        foreach ($columns as $column) {
+            $values[] = '%' . addcslashes($word, '\\%_') . '%';
         }
     }
+}
+if ($kind !== '') {
+    $where[] = $kind === 'legacy' ? "format = 'legacy'" : "format <> 'legacy'";
+}
+$filter = $where ? ' WHERE ' . implode(' AND ', $where) : '';
+$total = (int) query("SELECT COUNT(*) FROM system_specs$filter", $values)->fetch_row()[0];
+$pages = max(1, (int) ceil($total / PER_PAGE));
+$page = min($page, $pages);
+$rows = query("SELECT * FROM system_specs$filter ORDER BY {$orders[$order][1]} LIMIT " . PER_PAGE . ' OFFSET ' . ($page - 1) * PER_PAGE, $values);
 
-    return "icon/Apple Mac OS 128x128.png";
+function page_link(int $page): string
+{
+    global $text, $field, $order, $kind;
+    return 'index.php?' . http_build_query(array_filter(['q' => $text, 'in' => $field, 'format' => $kind, 'sort' => $order, 'page' => $page]));
 }
 
-function getLinuxOsIconPath($osVersion) {
-    $osVersion = strtolower($osVersion);
-    if (strpos($osVersion, 'ubuntu') !== false) {
-        return "icon/Ubuntu Linux 128x128.png";
-    } elseif (strpos($osVersion, 'debian') !== false) {
-        return "icon/Debian Linux 128x128.png";
-    } elseif (strpos($osVersion, 'fedora') !== false) {
-        return "icon/Fedora Linux 128x128.png";
-    } elseif (strpos($osVersion, 'gentoo') !== false) {
-        return "icon/Gentoo Linux 128x128.png";
-    } elseif (strpos($osVersion, 'arch') !== false) {
-        return "icon/Arch Linux 128x128.png";
-    } elseif (strpos($osVersion, 'pop') !== false) {
-        return "icon/POP OS Linux 128x128.png";
-    } elseif (strpos($osVersion, 'mint') !== false) {
-        return "icon/Linux Mint 128x128.png";
-    } elseif (strpos($osVersion, 'zorin') !== false) {
-        return "icon/Zorin OS Linux 128x128.png";
-    } elseif (strpos($osVersion, 'manjaro') !== false) {
-        return "icon/Manjaro Linux 128x128.png";
-    } elseif (strpos($osVersion, 'elementary') !== false) {
-        return "icon/Elementary OS Linux 128x128.png";
-    } elseif (strpos($osVersion, 'nix') !== false) {
-        return "icon/Nix OS Linux 128x128.png";
-    } elseif (strpos($osVersion, 'raspberry') !== false) {
-        return "icon/Raspberry PI OS 128x128.png";
-    } elseif (strpos($osVersion, 'red') !== false || strpos($osVersion, 'hat') !== false) {
-        return "icon/Red Hat Linux 128x128.png";
-    } else {
-        return "icon/GNU Linux 128x128.png";
-    }
-}
-
-
-
-function getCpuIcon($cpuInfo) {
-    $cpuInfo = strtolower($cpuInfo);
-
-    if (strpos($cpuInfo, 'intel') !== false) {
-
-        if (preg_match('/(\d+)th gen/', $cpuInfo, $matches)) {
-
-            $generation = (int)$matches[1];
-
-            if ($generation < 12) {
-
-                return "icon/Intel 11 Below 128x128.png";
-
-            } else {
-
-                return "icon/Intel 12 After 128x128.png";
-
-            }
-
-        } else {
-
-            return "icon/Intel Legacy 128x128.png";
-
-        }    
-
-    } elseif (strpos($cpuInfo, 'ryzen') !== false) {
-        return "icon/AMD Ryzen 128x128.png";
-    } elseif (strpos($cpuInfo, 'amd') !== false) {
-        return "icon/AMD 128x128.png";
-    } elseif (strpos($cpuInfo, 'apple') !== false) {
-        return "icon/Apple CPU 128x128.png";
-    } elseif (strpos($cpuInfo, 'snapdragon') !== false) {
-        return "icon/Snapdragon 128x128.png";
-    } elseif (strpos($cpuInfo, 'arm') !== false) {
-        return "icon/ARM 128x128.png";
-    } elseif (strpos($cpuInfo, 'nvidia') !== false) {
-        return "icon/Nvidia 128x128.png";
-    } elseif (strpos($cpuInfo, 'raspberry') !== false) {
-        return "icon/Raspberry PI OS 128x128.png";   
-    } elseif (strpos($cpuInfo, 'virtual') !== false || strpos($cpuInfo, 'vmware') !== false) {
-        return "icon/Virtual Machine CPU 128x128.png";
-    } else {
-        return "icon/Unknown CPU 128x128.png";
-    }
-}
-
-function getGpuIcon($gpuInfo) {
-    $gpuInfo = strtolower($gpuInfo);
-    if (strpos($gpuInfo, 'nvidia') !== false) {
-        return "icon/Nvidia 128x128.png";
-    } elseif (strpos($gpuInfo, 'amd') !== false) {
-        return "icon/AMD Radeon 128x128.png";
-    } elseif (strpos($gpuInfo, 'radeon') !== false) {
-        return "icon/AMD Radeon 128x128.png";
-    } elseif (strpos($gpuInfo, 'intel') !== false) {
-        if (strpos($gpuInfo, 'arc') !== false) {
-            return "icon/Intel ARC 128x128.png";
-        } else {
-
-            return "icon/Intel HD Graphics 128x128.png";
-
-        }
-    } elseif (strpos($gpuInfo, 'apple') !== false) {
-        return "icon/Apple GPU 128x128.png";
-    } elseif (strpos($gpuInfo, 'adreno') !== false) {
-        return "icon/Adreno 128x128.png";
-    } elseif (strpos($gpuInfo, 'arm') !== false) {
-        return "icon/ARM 128x128.png";
-    } elseif (strpos($gpuInfo, 'mali') !== false) {
-        return "icon/Mali 128x128.png";
-    } elseif (strpos($gpuInfo, 'helio') !== false) {
-        return "icon/Helio 128x128.png";
-    } elseif (strpos($gpuInfo, 'vmware') !== false) {
-        return "icon/VMware GPU 128x128.png";
-    } elseif (strpos($gpuInfo, 'virtual') !== false) {
-        return "icon/Virtual Machine 128x128.png";
-    } elseif (strpos($gpuInfo, 'vm') !== false) {
-        return "icon/Virtual Machine 128x128.png";
-    } else {
-        return "icon/Unknown GPU 128x128.png";
-    }
-}
-
-function getRamIcon() {
-    return "icon/RAM 128x128.png";
-}
-
+page_start('Specs', 'index.php');
 ?>
-
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>System Specifications</title>
-    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css">
-</head>
-
-<body>
-    <div class="container">
-
-        <div class="image-container">
-        <img src="<?= "icon/Icon 128x128.png" ?>" alt="Icon">
-        </div>
-
-        <h1>Specs</h1>
-
-        <div class="switch-container">
-        <label class="switch">
-        <input type="checkbox" id="darkModeToggle">
-        <span class="slider"></span>
-        </label>
-        </div>
-
-        <a><b>Toggle Dark Mode</b></a>
-
-        <div class="button-container">
-        <a href="https://www.github.com/enzo-quirici/Specs" class="button-link">
-        <button class="button">Download Specs</button>
-        <a href="stats.php" class="button-link">
-        <button class="button">Stats</button>
-        </a>
-        <a href="upload.php" class="button-link">
-        <button class="button">Upload</button>
-        </a>
-            <button class="button" onclick="copyReceiverLink()">Receiver link</button>
-        </div>
-
-
-
-<div class="search-bar">
-            <input type="text" placeholder="Search for specifications..." id="searchInput">
-            <select id="categorySelect">
-                <option value="all">All</option>
-                <option value="os">OS</option>
-                <option value="version">Version</option>
-                <option value="cpu">CPU</option>
-                <option value="cores">Cores</option>
-                <option value="threads">Threads</option>
-                <option value="gpu">GPU</option>
-                <option value="vram">VRAM</option>
-                <option value="ram">RAM</option>
-                <option value="owner">Owner</option>
-                <option value="denomination">Denomination</option>
-                <option value="device">Device</option>
-            </select>
-
-        <?php if ($result->num_rows > 0): ?>
-        <div class="table-wrapper">
-            <table>
-                <thead>
-                    <tr>
-                        <th>OS</th>
-                        <th>Version</th>
-                        <th>CPU</th>
-                        <th>Cores</th>
-                        <th>Threads</th>
-                        <th>GPU</th>
-                        <th>VRAM</th>
-                        <th>RAM</th>
-                        <th>Owner</th>
-                        <th>Denomination</th>
-                        <th>Device</th>
-                    </tr>
-                </thead>
-<tbody id="specsTable">
-                    <?php while ($row = $result->fetch_assoc()): ?>
-                        <tr>
-                            <td class="icon-cell">
-                                <img src="<?= getOsIconPath($row['os'], $row['Version']) ?>" alt="OS Icon">
-                                <span><?= htmlspecialchars($row['os']) ?></span>
-                            </td>
-                            <td><?= htmlspecialchars($row['Version']) ?></td>
-                            <td class="icon-cell">
-                                <img src="<?= getCpuIcon($row['cpu']) ?>" alt="CPU Icon">
-                                <span><?= htmlspecialchars($row['cpu']) ?></span>
-                            </td>
-                            <td><?= htmlspecialchars($row['Cores']) ?></td>
-                            <td><?= htmlspecialchars($row['Threads']) ?></td>
-                            <td class="icon-cell">
-                                <img src="<?= getGpuIcon($row['gpu']) ?>" alt="GPU Icon">
-                                <span><?= htmlspecialchars($row['gpu']) ?></span>
-                            </td>
-                            <td><?= htmlspecialchars($row['Vram'] ?? 'N/A') ?> MB</td>
-                            <td class="icon-cell">
-                                <img src="<?= getRamIcon() ?>" alt="RAM Icon">
-                                <span><?= htmlspecialchars($row['ram'] ?? 'N/A') ?> MB</span>
-                            </td>
-                            <td><?= htmlspecialchars($row['owner'] ?? '—') ?></td>
-                            <td><?= htmlspecialchars($row['denomination'] ?? '—') ?></td>
-                            <td><?= htmlspecialchars($row['device'] ?? '—') ?></td>
-                        </tr>
-                    <?php endwhile; ?>
-                </tbody>
-            </table>
-        </div>
-    <?php else: ?>
-        <p style="text-align: center; color: #999;">No data available.</p>
+<h1>Computers</h1>
+<form class="filters" method="get" role="search">
+    <input type="search" name="q" value="<?= h($text) ?>" placeholder="Search, for example ryzen 32" aria-label="Search">
+    <select name="in" aria-label="Search in">
+        <?php foreach ($fields as $key => $name): ?>
+            <option value="<?= $key ?>"<?= $key === $field ? ' selected' : '' ?>><?= $name ?></option>
+        <?php endforeach; ?>
+    </select>
+    <?php if (is_upgraded()): ?>
+        <select name="format" aria-label="Kind of report">
+            <?php foreach (['' => 'All reports', 'full' => 'With details', 'legacy' => 'Legacy'] as $key => $name): ?>
+                <option value="<?= $key ?>"<?= $key === $kind ? ' selected' : '' ?>><?= $name ?></option>
+            <?php endforeach; ?>
+        </select>
     <?php endif; ?>
-
-    </div>
-
-<div id="copyToast" class="copy-toast">Link copied</div>
-</body>
-<script src="script.js"></script>
-</html>
+    <select name="sort" aria-label="Order">
+        <?php foreach ($orders as $key => $name): ?>
+            <option value="<?= $key ?>"<?= $key === $order ? ' selected' : '' ?>><?= $name[0] ?></option>
+        <?php endforeach; ?>
+    </select>
+    <button type="submit">Search</button>
+</form>
+<p class="quiet"><?= number_format($total) ?> <?= $total === 1 ? 'computer' : 'computers' ?><?= $filter ? ' found' : '' ?></p>
+<?php if ($total === 0): ?>
+    <p class="empty"><?= $filter ? 'Nothing matches. <a href="index.php">Show all</a>' : 'No computers yet. <a href="upload.php">Add yours</a>' ?></p>
+<?php else: ?>
+    <table class="list">
+        <thead><tr><th>Computer</th><th>System</th><th>Processor</th><th>Graphics</th><th>Memory</th><?= is_upgraded() ? '<th>Report</th>' : '' ?></tr></thead>
+        <tbody>
+        <?php foreach ($rows as $row): $row = normal_row($row); $cpu = (string) $row['cpu']; $gpu = (string) $row['gpu']; ?>
+            <tr>
+                <td data-label="Computer">
+                    <a class="name" href="view.php?id=<?= (int) $row['id'] ?>"><?= h($row['denomination'] ?? 'Unnamed') ?></a>
+                    <small><?= h(implode(' · ', array_filter([$row['owner'], when_text($row['timestamp'])]))) ?></small>
+                </td>
+                <td data-label="System"><div class="part"><?= art(system_logo((string) $row['os'], (string) $row['version'])) ?>
+                    <div><?= h(system_title($row) ?: 'Unknown') ?><small><?= h(ucfirst((string) $row['device'])) ?></small></div></div></td>
+                <td data-label="Processor"><div class="part"><?= art(logo_name('cpu', $cpu, 'Unknown CPU')) ?>
+                    <div><?= h($cpu === '' ? 'Unknown' : short_cpu($cpu)) ?><small><?= $row['cores'] === null ? '' : h("$row[cores] cores") . ($row['threads'] === null ? '' : h(" · $row[threads] threads")) ?></small></div></div></td>
+                <td data-label="Graphics"><div class="part"><?= art(logo_name('gpu', $gpu, 'Unknown GPU')) ?>
+                    <div><?= h($gpu === '' ? 'Unknown' : short_gpu($gpu)) ?><small><?= $row['vram'] ? h(memory_text($row['vram'])) : '' ?></small></div></div></td>
+                <td data-label="Memory"><?= h(memory_text($row['ram'])) ?></td>
+                <?php if (is_upgraded()): ?><td data-label="Report"><?= badge($row['format']) ?></td><?php endif; ?>
+            </tr>
+        <?php endforeach; ?>
+        </tbody>
+    </table>
+    <?php if ($pages > 1): ?>
+        <nav class="pages" aria-label="Pages">
+            <?= $page > 1 ? '<a rel="prev" href="' . h(page_link($page - 1)) . '">Previous</a>' : '' ?>
+            <span>Page <?= $page ?> of <?= $pages ?></span>
+            <?= $page < $pages ? '<a rel="next" href="' . h(page_link($page + 1)) . '">Next</a>' : '' ?>
+        </nav>
+    <?php endif; ?>
+<?php endif; ?>
+<?php page_end();

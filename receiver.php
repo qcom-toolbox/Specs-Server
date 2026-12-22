@@ -1,122 +1,63 @@
 <?php
-// Database parameters
-include 'database.php';
+// Takes reports: JSON from the app, or a file from upload.php.
+// The app gets a JSON answer with a status code, a person gets a page.
 
-// Check the connection
-if ($conn->connect_error) {
-    die("Connection failed: " . $conn->connect_error);
+require __DIR__ . '/lib/database.php';
+require __DIR__ . '/lib/report.php';
+
+$fromForm = isset($_FILES['jsonFile']);
+
+function answer(int $code, array $answer): void
+{
+    http_response_code($code);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode($answer, JSON_UNESCAPED_SLASHES);
+    exit;
 }
 
-// Function to handle JSON data and insert into database
-function handleJsonData($jsonData, $conn) {
-
-    // Decode JSON
-    $data = json_decode($jsonData, true);
-
-    if ($data === null) {
-        header("Location: display_data.php?status=error&message=Invalid%20JSON%20data");
-        exit();
+function refuse(int $code, string $message, bool $fromForm): void
+{
+    if ($fromForm) {
+        header('Location: upload.php?error=' . rawurlencode($message), true, 303);
+        exit;
     }
-
-    // Required fields (minimum viable payload)
-    if (
-        !isset(
-            $data['os'],
-            $data['version'],
-            $data['cpu'],
-            $data['gpu'],
-            $data['ram'],
-            $data['cores'],
-            $data['threads'],
-            $data['vram']
-        )
-    ) {
-        header("Location: display_data.php?status=error&message=Missing%20required%20data");
-        exit();
-    }
-
-    // Optional fields (NULL allowed)
-    $device      = $data['device']      ?? null;
-    $owner       = $data['owner']       ?? null;
-    $denomination = $data['denomination'] ?? null;   // ← AJOUTÉ ICI
-
-    // Required fields
-    $os      = $data['os'];
-    $version = $data['version'];
-    $cpu     = $data['cpu'];
-    $gpu     = $data['gpu'];
-
-    // Force numeric values + gestion "N/A" ou chaînes non numériques
-    $ram     = (int)$data['ram'];
-    $cores   = (int)$data['cores'];
-    $threads = (int)$data['threads'];
-    $vram    = is_numeric($data['vram']) ? (int)$data['vram'] : null;
-
-    // SQL avec le nouveau champ denomination
-    $sql = "
-        INSERT INTO system_specs
-        (device, owner, denomination, os, version, cpu, cores, threads, gpu, vram, ram)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    ";
-
-    if ($stmt = $conn->prepare($sql)) {
-
-        /*
-         * Types (11 paramètres maintenant) :
-         * s = string
-         * i = integer
-         */
-        $stmt->bind_param(
-            "ssssssiissi",           // ← un 's' supplémentaire pour denomination
-            $device,
-            $owner,
-            $denomination,           // ← AJOUTÉ ICI
-            $os,
-            $version,
-            $cpu,
-            $cores,
-            $threads,
-            $gpu,
-            $vram,
-            $ram
-        );
-
-        if ($stmt->execute()) {
-            header("Location: index.php?status=success&message=Data%20saved%20successfully");
-            exit();
-        } else {
-            header("Location: index.php?status=error&message=Error%20saving%20data: " . $stmt->error);
-            exit();
-        }
-
-        $stmt->close();
-
-    } else {
-        header("Location: index.php?status=error&message=Database%20query%20failed: " . $conn->error);
-        exit();
-    }
+    answer($code, ['status' => 'error', 'message' => $message, 'newestFormat' => NEWEST_FORMAT]);
 }
 
-// ===== INPUT HANDLING =====
-$inputData = file_get_contents('php://input');
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    header('Location: upload.php', true, 303);
+    exit;
+}
 
-if (!empty($inputData)) {
-    handleJsonData($inputData, $conn);
-
-} elseif (isset($_FILES['jsonFile']) && $_FILES['jsonFile']['error'] === UPLOAD_ERR_OK) {
-
-    if ($_FILES['jsonFile']['type'] === 'application/json') {
-        $fileContent = file_get_contents($_FILES['jsonFile']['tmp_name']);
-        handleJsonData($fileContent, $conn);
-    } else {
-        header("Location: index.php?status=error&message=Uploaded%20file%20is%20not%20a%20valid%20JSON%20file");
-        exit();
-    }
-
+if ($fromForm) {
+    $file = $_FILES['jsonFile'];
+    $json = $file['error'] === UPLOAD_ERR_OK && $file['size'] <= MAX_REPORT_BYTES ? file_get_contents($file['tmp_name']) : '';
 } else {
-    header("Location: index.php?status=error&message=No%20JSON%20data%20provided");
-    exit();
+    $json = (string) file_get_contents('php://input', false, null, 0, MAX_REPORT_BYTES + 1);
+}
+if ($json === '') {
+    refuse(400, 'No JSON data provided', $fromForm);
 }
 
-$conn->close();
-?>
+try {
+    $report = parse_report($json);
+    $id = save_report($report);
+} catch (InvalidArgumentException $problem) {
+    refuse(400, $problem->getMessage(), $fromForm);
+} catch (Throwable $problem) {
+    error_log((string) $problem);
+    refuse(500, 'The server could not save the report', $fromForm);
+}
+
+if ($fromForm) {
+    header("Location: view.php?id=$id&new=1", true, 303);
+    exit;
+}
+answer(200, [
+    'status' => 'ok',
+    'format' => $report['format'],
+    'newestFormat' => NEWEST_FORMAT,
+    'saved' => $report['details'] === null || is_upgraded() ? 'full' : 'basic',
+    'id' => $id,
+    'url' => "view.php?id=$id",
+]);
