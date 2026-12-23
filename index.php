@@ -92,7 +92,8 @@ page_start('Specs', 'index.php');
     <table class="list">
         <thead><tr><th>Computer</th><th>System</th><th>Processor</th><th>Graphics</th><th>Memory</th><?= is_upgraded() ? '<th>Report</th>' : '' ?></tr></thead>
         <tbody>
-        <?php foreach ($rows as $row): $row = normal_row($row); $cpu = (string) $row['cpu']; $gpu = (string) $row['gpu']; ?>
+        <?php foreach ($rows as $row): $row = normal_row($row); $cpu = (string) $row['cpu']; $gpu = (string) $row['gpu'];
+            $details = details_of($row); $more = isset($details['gpus']) && is_array($details['gpus']) ? count($details['gpus']) - 1 : 0; ?>
             <tr>
                 <td data-label="Computer">
                     <a class="name" href="view.php?id=<?= (int) $row['id'] ?>"><?= h($row['denomination'] ?? 'Unnamed') ?></a>
@@ -101,9 +102,9 @@ page_start('Specs', 'index.php');
                 <td data-label="System"><div class="part"><?= art(system_logo((string) $row['os'], (string) $row['version'])) ?>
                     <div><?= h(system_title($row) ?: 'Unknown') ?><small><?= h(ucfirst((string) $row['device'])) ?></small></div></div></td>
                 <td data-label="Processor"><div class="part"><?= art(logo_name('cpu', $cpu, 'Unknown CPU')) ?>
-                    <div><?= h($cpu === '' ? 'Unknown' : short_cpu($cpu)) ?><small><?= $row['cores'] === null ? '' : h("$row[cores] cores") . ($row['threads'] === null ? '' : h(" · $row[threads] threads")) ?></small></div></div></td>
+                    <div><?= h($cpu === '' ? 'Unknown' : times($details['cpu']['packages'] ?? 1, short_cpu($cpu))) ?><small><?= $row['cores'] === null ? '' : h("$row[cores] cores") . ($row['threads'] === null ? '' : h(" · $row[threads] threads")) ?></small></div></div></td>
                 <td data-label="Graphics"><div class="part"><?= art(logo_name('gpu', $gpu, 'Unknown GPU')) ?>
-                    <div><?= h($gpu === '' ? 'Unknown' : short_gpu($gpu)) ?><small><?= $row['vram'] ? h(memory_text($row['vram'])) : '' ?></small></div></div></td>
+                    <div><?= h($gpu === '' ? 'Unknown' : short_gpu($gpu)) ?><small><?= h(implode(' · ', array_filter([$row['vram'] ? memory_text($row['vram']) : '', $more > 0 ? "$more more" : '']))) ?></small></div></div></td>
                 <td data-label="Memory"><?= h(memory_text($row['ram'])) ?></td>
                 <?php if (is_upgraded()): ?><td data-label="Report"><?= badge($row['format']) ?></td><?php endif; ?>
             </tr>

@@ -56,9 +56,12 @@ check('it is marked legacy', $upgraded === (strpos($html, 'badge legacy') !== fa
 
 $v0 = ['denomination' => 'New <b>PC</b> 你好', 'owner' => 'O\'Neil "x"', 'format' => 'v0', 'details' => [
     'client' => ['name' => 'Specs', 'version' => '3.0.0'],
-    'memory' => ['slots' => 4, 'modules' => [['slot' => 'A1', 'bytes' => 17179869184, 'type' => 'DDR5', 'manufacturer' => 'Corsair', 'configuredMts' => 6000, 'serial' => 'SECRET1']]],
+    'memory' => ['slots' => 4, 'channels' => 2, 'modules' => [['slot' => 'A1', 'bytes' => 17179869184, 'type' => 'DDR5', 'manufacturer' => 'Corsair', 'configuredMts' => 6000, 'ratedCasLatency' => 30, 'latencyNs' => 10.0, 'bank' => 'CHANNEL A', 'serial' => 'SECRET1']]],
     'drives' => [['model' => 'Samsung SSD 990 PRO', 'bus' => 'NVMe', 'kind' => 'SSD', 'bytes' => 2000398934016, 'serial' => 'SECRET2']],
     'networks' => [['description' => 'Intel Wi-Fi', 'mac' => 'SECRET3', 'addresses' => ['SECRET4']]],
+    'cpu' => ['name' => 'AMD EPYC 7763', 'packages' => 2, 'sockets' => 2, 'features' => ['AVX2', 'AES']],
+    'gpus' => [['name' => 'NVIDIA RTX A6000', 'vramBytes' => 51539607552, 'memoryType' => 'GDDR6', 'memoryBytesPerSecond' => 768000000000], ['name' => 'NVIDIA RTX A4000']],
+    'storage' => ['totalBytes' => 2000000000000, 'freeBytes' => 500000000000],
     'os' => ['name' => 'Windows 10 Pro', 'hostname' => 'SECRET5'],
 ]] + $legacy;
 [$code, $answer] = send(json_encode($v0));
@@ -68,6 +71,13 @@ check('names are shown as text, in any alphabet', strpos($html, 'New &lt;b&gt;PC
 check('nothing private is shown', strpos($html, 'SECRET') === false);
 if ($upgraded) {
     check('details are shown', strpos($html, 'DDR5') && strpos($html, 'Samsung SSD 990 PRO') && strpos($html, '6000 MT/s') && strpos($html, '2 TB'));
+    check('every processor and card is counted', strpos($html, '2 × AMD EPYC 7763') && strpos($html, 'Graphics 2 of 2') && strpos($html, 'AVX2, AES'));
+    check('memory is described', strpos($html, '48 GB GDDR6') && strpos($html, '768 GB/s') && strpos($html, 'CL30 (10 ns)') && strpos($html, '2 channels'));
+    check('free space is shown', strpos($html, '500 GB free') !== false);
+    $list = page('index.php?q=EPYC+corsair');
+    check('the list counts them too', strpos($list, '2 × ') && strpos($list, '1 more'));
+    $stats = page('stats.php');
+    check('statistics have them', strpos($stats, 'CL30') && strpos($stats, 'GDDR6') && strpos($stats, '6000 MT/s'));
     check('it is not marked legacy', strpos($html, 'badge legacy') === false);
     check('details can be searched', strpos(page('index.php?q=corsair+ddr5'), 'New &lt;b&gt;') !== false);
     check('legacy reports can be left out', strpos(page('index.php?format=full'), 'Office PC') === false);
@@ -93,10 +103,10 @@ foreach (['x', 5, 1.5, true, [], [[]], ['a' => ['b' => 1]], str_repeat('é', 250
     [$code, $answer] = send(json_encode(['os' => 'FreeBSD', 'format' => 'v0', 'details' => $details, 'cpu' => $odd, 'cores' => $odd, 'owner' => $odd]));
     check('odd values are taken', $code === 200);
     page($answer['url']);
-    foreach ([['name', 'vendor', 'version', 'manufacturer', 'description', 'model'], ['bytes', 'width', 'height', 'kind', 'bus', 'type', 'vramBytes', 'modules', 'primary', 'healthPercent']] as $keys) {
+    foreach ([['name', 'vendor', 'version', 'manufacturer', 'description', 'model'], ['bytes', 'width', 'height', 'kind', 'bus', 'type', 'vramBytes', 'modules', 'primary', 'healthPercent', 'packages', 'sockets', 'channels', 'slots', 'features', 'latencyNs', 'ratedCasLatency', 'memoryType', 'memoryBytesPerSecond', 'configuredMts', 'totalBytes', 'freeBytes']] as $keys) {
         $one = array_fill_keys($keys, $odd);
-        $details = ['os' => $one, 'cpu' => $one, 'gpus' => [$one], 'memory' => ['modules' => [$one]] + $one, 'board' => $one, 'drives' => [$one], 'displays' => [$one, $one], 'networks' => [$one], 'battery' => $one, 'devices' => [$one]];
-        [$code, $answer] = send(json_encode(['os' => 'Mac OS X', 'version' => '15.4', 'format' => 'v0', 'details' => $details]));
+        $details = ['os' => $one, 'cpu' => $one, 'gpus' => [$one], 'memory' => ['modules' => [$one]] + $one, 'board' => $one, 'drives' => [$one], 'displays' => [$one, $one], 'networks' => [$one], 'storage' => $one, 'battery' => $one, 'devices' => [$one]];
+        [$code, $answer] = send(json_encode(['os' => 'Mac OS X', 'version' => '15.4', 'format' => 'v0', 'details' => $details], JSON_UNESCAPED_UNICODE));
         check('odd values inside are taken', $code === 200);
         page($answer['url']);
     }

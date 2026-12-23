@@ -86,7 +86,7 @@ The basic fields are the same in every format. Numbers may be sent as text. A re
 
 - `vram` and `ram` are in MB.
 - `format` is what makes a report v0. Without it, `details` is ignored and the report counts as legacy.
-- `details` can have `client`, `os`, `cpu`, `gpus`, `memory`, `board`, `drives`, `displays`, `networks`, `battery` and `devices`. All are optional. The names are those of [Specs-API](https://github.com/qcom-toolbox/Specs-API/blob/main/src/main/java/com/qcomtoolbox/specsapi/Hardware.java); sizes are bytes and clocks are hertz.
+- `details` can have `client`, `os`, `cpu`, `gpus`, `memory`, `board`, `drives`, `storage`, `displays`, `networks`, `battery` and `devices`. All are optional. The names are those of [Specs-API](https://github.com/qcom-toolbox/Specs-API/blob/main/src/main/java/com/qcomtoolbox/specsapi/Hardware.java); sizes are bytes and clocks are hertz.
 - Serial numbers, network addresses and host names are removed, even if a client sends them, because the pages are public.
 - The answer is JSON: `{"status": "ok", "format": "v0", "newestFormat": "v0", "saved": "full", "id": 12, "url": "view.php?id=12"}`, or `{"status": "error", "message": "..."}` with code 400 or 500. `saved` is `basic` when the database has not been upgraded.
 

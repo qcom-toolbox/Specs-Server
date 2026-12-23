@@ -4,13 +4,19 @@ require __DIR__ . '/lib/page.php';
 $total = 0;
 $detailed = 0;
 $sizes = [];
-$charts = array_fill_keys(['system', 'device', 'cpuMaker', 'gpuMaker', 'ram', 'cores', 'cpu', 'gpu', 'ramType', 'drive', 'screen', 'board'], []);
+$charts = array_fill_keys(['system', 'device', 'cpuMaker', 'gpuMaker', 'ram', 'cores', 'cpu', 'gpu', 'ramType', 'ramSpeed', 'latency', 'channels', 'cards', 'vramType', 'sockets', 'drive', 'screen', 'board'], []);
 
 function add(array &$counts, $value): void
 {
     if (is_string($value) && $value !== '') {
         $counts[$value] = ($counts[$value] ?? 0) + 1;
     }
+}
+
+/** Counts as text, so that they can be the names of bars. */
+function count_name($count): ?string
+{
+    return is_int($count) && $count > 0 ? ($count > 8 ? 'Over 8' : "$count ") : null;
 }
 
 /** The first range a number fits in. */
@@ -70,6 +76,15 @@ foreach (db()->query('SELECT * FROM system_specs', MYSQLI_USE_RESULT) as $row) {
     $details = details_of($row);
     add($charts['device'], ucfirst((string) $row['device']));
     add($charts['ramType'], $details['memory']['modules'][0]['type'] ?? null);
+    $module = $details['memory']['modules'][0] ?? [];
+    $speed = $module['configuredMts'] ?? $module['ratedMts'] ?? null;
+    add($charts['ramSpeed'], is_int($speed) ? "$speed MT/s" : null);
+    add($charts['latency'], is_int($module['ratedCasLatency'] ?? null) ? "CL$module[ratedCasLatency]" : null);
+    add($charts['channels'], count_name($details['memory']['channels'] ?? null));
+    $cards = is_array($details['gpus'] ?? null) ? $details['gpus'] : [];
+    add($charts['cards'], count_name(count($cards)));
+    add($charts['vramType'], $cards[0]['memoryType'] ?? null);
+    add($charts['sockets'], count_name($details['cpu']['packages'] ?? null));
     $board = $details['board'] ?? [];
     $maker = is_string($board['vendor'] ?? null) ? $board['vendor'] : ($board['systemVendor'] ?? null);
     add($charts['board'], is_string($maker) ? (logo_name('maker', $maker) ?? $maker) : null);
@@ -158,6 +173,12 @@ page_start('Statistics - Specs', 'stats.php');
             <?php
             chart('Kind of computer', $charts['device']);
             chart('Memory type', $charts['ramType']);
+            chart('Memory speed', $charts['ramSpeed']);
+            chart('Memory latency', $charts['latency'], null, 'As sold. A computer may run it differently.');
+            chart('Memory channels', $charts['channels']);
+            chart('Graphics cards per computer', $charts['cards'], null, 'Including graphics built into the processor.');
+            chart('Graphics memory', $charts['vramType']);
+            chart('Processors per computer', $charts['sockets']);
             chart('Drives', $charts['drive'], null, 'A computer can have several kinds.', $detailed);
             chart('Main display', $charts['screen']);
             chart('Motherboard makers', $charts['board']);

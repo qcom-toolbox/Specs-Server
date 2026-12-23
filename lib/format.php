@@ -76,7 +76,7 @@ function system_title(array $row): string
 /** "maxCapacityBytes" is "Max capacity". */
 function words(string $key): string
 {
-    $words = preg_replace('/(Bytes|Hz|Mts|Watts|Bits|Wh)$/', '', $key);
+    $words = preg_replace('/(BytesPerSecond|Bytes|Hz|Mts|Watts|Bits|Wh|Ns)$/', '', $key);
     $words = strtolower(trim(preg_replace(['/_+/', '/(?<=[a-z\d])(?=[A-Z])/'], ' ', $words === '' ? $key : $words)));
     return ucfirst($words);
 }
@@ -88,7 +88,10 @@ function value_text(string $key, $value): string
         return $value ? 'Yes' : 'No';
     }
     if (is_int($value) || is_float($value)) {
-        $units = ['Mts' => ' MT/s', 'Watts' => ' W', 'Wh' => ' Wh', 'Percent' => '%', 'Hours' => ' h', 'Inches' => '″', 'Bits' => '-bit'];
+        $units = ['Mts' => ' MT/s', 'Watts' => ' W', 'Wh' => ' Wh', 'Ns' => ' ns', 'Percent' => '%', 'Hours' => ' h', 'Inches' => '″', 'Bits' => '-bit'];
+        if (preg_match('/BytesPerSecond$/', $key)) {
+            return decimals($value / 1e9) . ' GB/s';
+        }
         if (preg_match('/^bytes(Read|Written)/', $key)) {
             return size_text($value, 1000);
         }
@@ -119,6 +122,12 @@ function value_text(string $key, $value): string
         return implode(', ', $parts);
     }
     return (string) $value;
+}
+
+/** "2 × AMD EPYC 7763" when there are two. */
+function times($count, string $name): string
+{
+    return is_int($count) && $count > 1 && $count < 1000 ? "$count × $name" : $name;
 }
 
 function when_text(?string $timestamp): string
