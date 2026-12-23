@@ -48,9 +48,10 @@ code { padding: 7px 10px; background: var(--back); border-radius: 6px; overflow-
 .badge { display: inline-block; padding: 1px 8px; border-radius: 6px; background: var(--soft); color: var(--accent); font-size: 13px; font-weight: 600; vertical-align: middle; }
 .badge.legacy { background: var(--warn-soft); color: var(--warn); }
 
-.art { flex: none; width: 40px; height: 40px; border-radius: 8px; object-fit: contain; }
-[data-theme=dark] img.art { background: #fff; }
-.glyph { background: var(--soft); fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.art { flex: none; width: 40px; height: 40px; object-fit: contain; }
+.art.on-dark, [data-theme=dark] .art.on-light { display: none; }
+[data-theme=dark] .art.on-dark { display: block; }
+.glyph { border-radius: 8px; background: var(--soft); fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
 .list { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
 .list th { text-align: left; color: var(--quiet); font-weight: 400; font-size: 13px; }

@@ -243,7 +243,18 @@ function system_logo(string $os, string $version): string
 /** Where the picture is, for use in src="", or null when there is none. */
 function logo_file(string $name): ?string
 {
-    foreach (["icon/large/$name.png", "icon/$name 128x128.png"] as $file) {
+    return picture(["icon/$name 128x128.png", "icon/large/$name.png"]);
+}
+
+/** A lighter version for dark mode, for logos with dark lettering. */
+function dark_logo_file(string $name): ?string
+{
+    return picture(["icon/dark/$name.png"]);
+}
+
+function picture(array $files): ?string
+{
+    foreach ($files as $file) {
         if (is_file(__DIR__ . "/../$file")) {
             return str_replace('%2F', '/', rawurlencode($file));
         }

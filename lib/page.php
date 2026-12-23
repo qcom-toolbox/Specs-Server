@@ -19,8 +19,10 @@ const GLYPHS = [
 function art(?string $logo, string $glyph = 'other'): string
 {
     $file = $logo === null ? null : logo_file($logo);
+    $dark = $file === null ? null : dark_logo_file((string) $logo);
     return $file !== null
-        ? '<img class="art" src="' . h($file) . '" alt="" loading="lazy">'
+        ? '<img class="art' . ($dark === null ? '' : ' on-light') . '" src="' . h($file) . '" alt="" loading="lazy">'
+            . ($dark === null ? '' : '<img class="art on-dark" src="' . h($dark) . '" alt="" loading="lazy">')
         : '<svg class="art glyph" viewBox="-6 -6 36 36" aria-hidden="true">' . GLYPHS[$glyph] . '</svg>';
 }
 
