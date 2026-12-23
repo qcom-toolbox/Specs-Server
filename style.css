@@ -1,12 +1,12 @@
 /* The colours are those of the app's Modern view. */
 :root {
-    --back: #eff2f1; --panel: #fff; --text: #15201d; --quiet: #566661; --line: #dae1de;
-    --accent: #0b7a53; --on-accent: #fff; --soft: #d6ebe2; --warn: #9a6700; --warn-soft: #f6ecd5; --bad: #c23b2e;
+    --back: #f1f3f6; --panel: #fff; --text: #161b22; --quiet: #5a6472; --line: #dce1e8;
+    --accent: #1f62c9; --on-accent: #fff; --soft: #dde8fa; --warn: #9a6700; --warn-soft: #f6ecd5; --bad: #c23b2e;
     color-scheme: light;
 }
 [data-theme=dark] {
-    --back: #101514; --panel: #182020; --text: #e7eeeb; --quiet: #98a8a3; --line: #283331;
-    --accent: #43c48c; --on-accent: #0c1a14; --soft: #1c3b2f; --warn: #e0a93b; --warn-soft: #35290f; --bad: #f0776a;
+    --back: #101318; --panel: #181c23; --text: #e8ebf0; --quiet: #9aa4b2; --line: #2a303a;
+    --accent: #5593ec; --on-accent: #0b1728; --soft: #1d304d; --warn: #e0a93b; --warn-soft: #35290f; --bad: #f0776a;
     color-scheme: dark;
 }
 * { box-sizing: border-box; }
